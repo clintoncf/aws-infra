@@ -1,0 +1,18 @@
+---
+- name: Manage WireGuard clients (backup ➜ add ➜ restart)
+  hosts: all
+  become: true
+  vars_files:
+    - ../vars/wireguard.yml
+    - ../vars/wireguard-clients.yml
+  tasks:
+    - name: Include WireGuard setup client tasks
+      include_tasks: ../tasks/wireguard-add-client.yml
+      
+  handlers:
+    - name: Restart WireGuard
+      ansible.builtin.systemd:
+        name: wg-quick@wg0
+        state: restarted
+        enabled: true
+        daemon_reload: true

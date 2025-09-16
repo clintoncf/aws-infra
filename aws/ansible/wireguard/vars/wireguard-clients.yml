@@ -1,0 +1,5 @@
+# group_vars/wireguard_clients.yml
+wireguard_clients:
+  kecy:
+    address: 10.250.0.20/32 #maintin this range for the client
+    public_key: "Dy44eoPlH4WK9YOYPbtS/jcirt1XoyVq4UT1/AKENXI="

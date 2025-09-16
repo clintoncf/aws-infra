@@ -1,0 +1,15 @@
+plugin: amazon.aws.aws_ec2
+regions:
+  - ca-central-1
+filters:
+  instance-state-name: running
+  tag:Name: wireguard-vpn-server
+hostnames:
+  - dns-name
+  - ip-address
+compose:
+  ansible_host: instance_id
+  ansible_connection: community.aws.aws_ssm
+  ansible_aws_ssm_region: ca-central-1
+  ansible_aws_ssm_bucket_name: poc-sandbox-wg-backups-cac1
+

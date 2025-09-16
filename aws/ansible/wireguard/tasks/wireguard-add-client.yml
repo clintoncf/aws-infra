@@ -1,0 +1,42 @@
+# ─────────────────────────────────────────────────────────
+#  PRE-CHECK & BACKUP
+# ─────────────────────────────────────────────────────────
+
+- name: Check if /etc/wireguard/wg0.conf exists
+  ansible.builtin.stat:
+    path: /etc/wireguard/wg0.conf
+  register: wg_conf
+
+- name: Abort when wg0.conf is missing
+  ansible.builtin.fail:
+    msg: "/etc/wireguard/wg0.conf not found on {{ inventory_hostname }}. Aborting."
+  when: not wg_conf.stat.exists
+
+- name: Ensure backup directory exists
+  ansible.builtin.file:
+    path: /etc/wireguard/backup
+    state: directory
+    mode: '0700'
+
+- name: Execute WireGuard backup script
+  ansible.builtin.shell: "{{ backup_script_path }}"
+  args:
+    executable: /bin/bash
+
+#execute bash script 
+# ─────────────────────────────────────────────────────────
+#  ADD NEW PEERS (idempotent)
+# ─────────────────────────────────────────────────────────
+
+- name: Add each client as a [Peer] block (skip if already present)
+  ansible.builtin.blockinfile:
+    path: /etc/wireguard/wg0.conf
+    marker: "# {mark} ANSIBLE-MANAGED-{{ item.key }}"
+    insertafter: EOF
+    block: |
+      [Peer]
+      PublicKey = {{ item.value.public_key }}
+      AllowedIPs = {{ item.value.address }}
+      PersistentKeepalive = 25
+  loop: "{{ wireguard_clients | dict2items }}"
+  notify: Restart WireGuard

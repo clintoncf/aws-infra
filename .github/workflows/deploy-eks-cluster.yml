@@ -1,0 +1,104 @@
+name: Deploy EKS cluster Infrastructure
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'aws/terraform/04_eks_cluster/**'
+      - '.github/workflows/deploy-eks-cluster.yml'
+
+permissions:
+  packages: write
+  contents: read
+  attestations: write
+  id-token: write
+
+env:
+  AWS_REGION: "ca-central-1"
+  ROLE_TO_ASSUME: arn:aws:iam::748810633893:role/zsoftly-poc-sandbox-oidc-role
+  ROLE_SESSION_NAME: GitHub_to_AWS_via_FederatedOIDC
+  WORKDIR: aws/terraform/04_eks_cluster/
+
+jobs:
+  infrastructure:
+    name: infrastructure
+    runs-on: ubuntu-latest
+    container:
+      image: hashicorp/terraform:1.11
+    defaults:
+      run:
+        working-directory: ${{ env.WORKDIR }}
+    steps:
+      - uses: actions/checkout@v3
+      - name: Setup Terraform
+        run: |
+          apk update
+          apk add --no-cache curl aws-cli python3 py3-pip nodejs npm
+          # Verify installations (optional)
+          aws --version
+          python3 --version
+          pip3 --version
+
+      - uses: hashicorp/setup-terraform@v3
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.ROLE_TO_ASSUME }}
+          role-session-name: ${{ env.ROLE_SESSION_NAME }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Sts GetCallerIdentity
+        run: |
+          aws sts get-caller-identity
+
+      - name: List repository contents
+        run: ls -al
+
+      - name: Terraform Format
+        id: fmt
+        run: terraform fmt -check
+
+      - name: Terraform Init
+        id: init
+        run: terraform init
+
+      - name: Terraform Validate
+        id: validate
+        run: terraform validate -no-color
+
+      - name: Terraform Plan
+        id: plan
+        run: terraform plan -out terraform.plan
+        continue-on-error: true
+
+      - name: Terraform Apply
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          terraform apply -target="module.eks" -auto-approve
+          terraform apply --auto-approve
+
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' #subject to change
+    container:
+      image: njingu90/dev-container
+    defaults:
+      run:
+        working-directory: ${{ env.WORKDIR }}
+    needs:
+      - infrastructure
+    steps:
+      - name: Clone
+        uses: actions/checkout@v3 # Recommended to use v3 or higher for security fixes
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.ROLE_TO_ASSUME }}
+          role-session-name: ${{ env.ROLE_SESSION_NAME }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Sts GetCallerIdentity
+        run: |
+          aws sts get-caller-identity
